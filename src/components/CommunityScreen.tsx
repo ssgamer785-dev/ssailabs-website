@@ -16,6 +16,8 @@ import { resolveAuthorName } from '../lib/community/author-name';
 import { Avatar } from './ui/Avatar';
 import logo from '../assets/traders-planet-logo.jpg';
 import { AuthenticatedBottomNav } from './ui/AuthenticatedBottomNav';
+import { AnchoredMenu } from './ui/AnchoredMenu';
+import { ignoreTapsBriefly } from '../lib/ignore-taps';
 import { noteScreen, noteText } from '../lib/media/media-metrics';
 import { screenOpened } from '../lib/media/media-cache';
 
@@ -129,8 +131,9 @@ function useLongPressDelete(enabled: boolean) {
 function DeleteBar({ onDelete, onCancel, busy }: { onDelete: () => void; onCancel: () => void; busy: boolean }) {
   return (
     <div style={css('display:flex;align-items:center;gap:10px;padding-top:2px')}>
-      <button type="button" disabled={busy} onClick={onDelete} style={css('font-size:11.5px;font-weight:700;color:var(--danger-ink);cursor:pointer;white-space:nowrap')}>{busy ? 'Deleting…' : 'Delete post'}</button>
-      <div onClick={onCancel} style={css('font-size:11.5px;font-weight:600;color:var(--text-faint);cursor:pointer;white-space:nowrap')}>Cancel</div>
+      <button type="button" role="menuitem" disabled={busy} onClick={onDelete} style={css('font-size:11.5px;font-weight:700;color:var(--danger-ink);cursor:pointer;white-space:nowrap')}>{busy ? 'Deleting…' : 'Delete post'}</button>
+      <div role="menuitem" tabIndex={-1} onClick={onCancel} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onCancel(); } }}
+        style={css('font-size:11.5px;font-weight:600;color:var(--text-faint);cursor:pointer;white-space:nowrap')}>Cancel</div>
     </div>
   );
 }
@@ -439,6 +442,9 @@ function PostCard({ post, first, official, admin, others, reveal, userName, onTo
   onDelete: () => Promise<void>;
 }) {
   const press = useLongPressDelete(post.isMine || admin);
+  /** The ⋯ button: the post's options menu opens right at it (whether from a tap on it or a long-press on the card). */
+  const optionsButton = useRef<HTMLButtonElement>(null);
+  const closeOptions = useCallback(() => press.setConfirming(false), [press.setConfirming]);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -502,7 +508,9 @@ function PostCard({ post, first, official, admin, others, reveal, userName, onTo
         </div>
 
         <time dateTime={post.createdAt} style={css('flex:none;max-width:118px;font-size:10px;color:var(--text-faint);white-space:normal;text-align:right;line-height:1.25')}>{formatDateTime(post.createdAt)}</time>
-        {(post.isMine || admin) && <button type="button" aria-label="Post options" onClick={e => { e.stopPropagation(); press.setConfirming(true); }} style={css('font-size:19px;color:var(--text-muted);padding:2px 5px;line-height:1')}>⋯</button>}
+        {(post.isMine || admin) && <button ref={optionsButton} type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={press.confirming}
+          className="post-options" onClick={e => { e.stopPropagation(); press.setConfirming(open => !open); }}
+          style={css('font-size:19px;color:var(--text-muted);padding:2px 5px;line-height:1')}>⋯</button>}
       </header>
 
       {/* ---- body ---- */}
@@ -610,17 +618,20 @@ function PostCard({ post, first, official, admin, others, reveal, userName, onTo
         </div>
       )}
 
+      {/* The post's options open at its ⋯ button (not at the foot of the card, which could be a screen away). */}
       {press.confirming && (
-        <div style={css('padding:0 18px 4px')}>
+        <AnchoredMenu anchor={optionsButton} label="Post options" onClose={closeOptions} testId="post-options-menu">
           <DeleteBar busy={deleting} onDelete={() => {
             if (deleting) return;
+            // The post leaves the feed at once: a quick second tap must not land on the post that slides into its place.
+            ignoreTapsBriefly();
             setDeleting(true); setDeleteError(null);
             void onDelete().then(() => press.setConfirming(false))
               .catch(e => setDeleteError(e instanceof Error ? e.message : 'Could not delete this post.'))
               .finally(() => setDeleting(false));
-          }} onCancel={() => press.setConfirming(false)} />
-          {deleteError && <div role="alert" style={css('font-size:11px;color:var(--danger-ink);padding-top:4px')}>{deleteError}</div>}
-        </div>
+          }} onCancel={closeOptions} />
+          {deleteError && <div role="alert" style={css('font-size:11px;color:var(--danger-ink);padding-top:4px;max-width:220px')}>{deleteError}</div>}
+        </AnchoredMenu>
       )}
     </article>
   );

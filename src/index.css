@@ -546,6 +546,11 @@ textarea {
   border-radius: 10px;
 }
 
+/* A post's ⋯ button keeps its small look; what a finger can hit is a 44 x 44
+   square centred on it (an invisible layer above the time beside it). */
+.post-options { position: relative; touch-action: manipulation; }
+.post-options::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+
 /* A bare icon control — the back button, a header action — takes its surface
    from the touch rather than carrying one all the time. */
 .icon-button:hover { background-color: var(--tap-wash) !important; }
